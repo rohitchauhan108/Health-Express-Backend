@@ -1,4 +1,5 @@
 import { Resend } from "resend";
+import { uploadToCloudinary } from "../config/cloudinary.js";
 
 // Format form data to HTML email template
 const formatFormDataToHTML = (formData) => {
@@ -47,6 +48,7 @@ const formatFormDataToHTML = (formData) => {
     employmentHistory,
     references,
     submitted_at,
+    fileUrls, // Added for Cloudinary links
   } = formData;
 
   const formatValue = (val) => (val ? String(val) : "N/A");
@@ -55,33 +57,200 @@ const formatFormDataToHTML = (formData) => {
     <!DOCTYPE html>
     <html>
     <head>
+      <meta charset="UTF-8">
+      <meta name="viewport" content="width=device-width, initial-scale=1.0">
       <style>
-        body { font-family: Arial, sans-serif; line-height: 1.6; color: #333; }
-        .container { max-width: 900px; margin: 0 auto; padding: 20px; }
-        .header { background: linear-gradient(135deg, #1e40af 0%, #4f46e5 100%); color: white; padding: 20px; border-radius: 8px; margin-bottom: 20px; }
-        .section { background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 8px; padding: 15px; margin-bottom: 15px; }
-        .section h3 { color: #1e40af; margin-top: 0; border-bottom: 2px solid #1e40af; padding-bottom: 10px; }
-        .field-group { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 10px; }
-        .field { margin-bottom: 10px; }
-        .label { font-weight: bold; color: #1f2937; margin-bottom: 3px; font-size: 13px; }
-        .value { color: #4b5563; font-size: 14px; padding: 8px; background: white; border-radius: 4px; border-left: 3px solid #3b82f6; }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; line-height: 1.6; color: #374151; background: #f3f4f6; }
+        .container { max-width: 900px; margin: 0 auto; background: white; }
+        
+        /* Header Styles */
+        .header { 
+          background: linear-gradient(135deg, #1E40AF 0%, #1E40AF 100%); 
+          color: white; 
+          padding: 40px 20px; 
+          text-align: center;
+          border-bottom: 5px solid #6B21A8;
+        }
+        .header h1 { font-size: 28px; font-weight: 700; margin-bottom: 8px; }
+        .header p { font-size: 14px; opacity: 0.9; }
+        .submission-badge { 
+          display: inline-block; 
+          background: rgba(255, 255, 255, 0.2); 
+          padding: 6px 12px; 
+          border-radius: 20px; 
+          font-size: 12px; 
+          margin-top: 10px;
+        }
+        
+        /* Main Content */
+        .content { padding: 30px 20px; }
+        
+        /* Documents section */
+        .documents-section {
+          background: linear-gradient(135deg, #f0f9ff 0%, #f8fafc 100%);
+          border-left: 4px solid #1E40AF;
+          border-radius: 6px;
+          padding: 20px;
+          margin-bottom: 25px;
+        }
+        .documents-section h3 { color: #1E40AF; font-size: 16px; margin-bottom: 12px; font-weight: 600; }
+        .documents-section ul { list-style: none; }
+        .documents-section li { 
+          margin-bottom: 8px; 
+          padding: 8px 0;
+          border-bottom: 1px solid #e5e7eb;
+        }
+        .documents-section li:last-child { border-bottom: none; }
+        
+        /* Section Styles */
+        .section { 
+          margin-bottom: 25px;
+          background: white;
+          border: 1px solid #e5e7eb;
+          border-radius: 8px;
+          overflow: hidden;
+        }
+        .section-header {
+          background: linear-gradient(135deg, #1E40AF 0%, #1e3a8a 100%);
+          color: white;
+          padding: 15px 20px;
+          border-bottom: 3px solid #6B21A8;
+        }
+        .section-header h3 { 
+          margin: 0;
+          font-size: 16px; 
+          font-weight: 600;
+          display: flex;
+          align-items: center;
+          gap: 10px;
+        }
+        .section-number {
+          background: rgba(255, 255, 255, 0.2);
+          width: 28px;
+          height: 28px;
+          border-radius: 50%;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          font-size: 14px;
+          font-weight: 700;
+        }
+        
+        .section-content { padding: 20px; }
+        
+        /* Field Styles */
+        .field-group { 
+          display: grid; 
+          grid-template-columns: 1fr 1fr; 
+          gap: 20px; 
+          margin-bottom: 15px;
+        }
+        .field { margin-bottom: 0; }
+        .label { 
+          font-weight: 600; 
+          color: #374151; 
+          margin-bottom: 6px; 
+          font-size: 13px;
+          text-transform: uppercase;
+          letter-spacing: 0.5px;
+          color: #6B21A8;
+        }
+        .value { 
+          color: #4b5563; 
+          font-size: 14px; 
+          padding: 10px; 
+          background: #f9fafb; 
+          border-radius: 4px; 
+          border-left: 3px solid #1E40AF;
+        }
         .full-width { grid-column: 1 / -1; }
-        .subsection { background: white; padding: 12px; margin: 10px 0; border-radius: 6px; border-left: 4px solid #60a5fa; }
-        .subsection-title { font-weight: bold; color: #1e40af; margin-bottom: 8px; }
-        .field-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 15px; }
-        .footer { text-align: center; padding-top: 20px; border-top: 2px solid #e5e7eb; color: #6b7280; font-size: 12px; }
+        
+        /* Subsection Styles */
+        .subsection { 
+          background: #f9fafb; 
+          padding: 15px; 
+          margin: 15px 0; 
+          border-radius: 6px; 
+          border-left: 4px solid #6B21A8;
+        }
+        .subsection-title { 
+          font-weight: 600; 
+          color: #1E40AF; 
+          margin-bottom: 12px; 
+          font-size: 14px;
+        }
+        .field-row { 
+          display: grid; 
+          grid-template-columns: 1fr 1fr 1fr; 
+          gap: 15px; 
+          margin-bottom: 15px;
+        }
+        .field-row:last-child { margin-bottom: 0; }
+        
+        /* Footer Styles */
+        .footer { 
+          text-align: center; 
+          padding: 25px 20px;
+          border-top: 2px solid #e5e7eb; 
+          color: #6b7280; 
+          font-size: 12px;
+          background: #f9fafb;
+        }
+        .footer p { margin: 5px 0; }
+        
+        /* Link Styles */
+        .document-link { 
+          color: #1E40AF; 
+          text-decoration: none; 
+          font-weight: 600;
+          display: inline-block;
+          padding: 8px 12px;
+          background: #eff6ff;
+          border-radius: 4px;
+          border-left: 3px solid #1E40AF;
+          transition: all 0.3s ease;
+        }
+        .document-link:hover { 
+          background: #dbeafe;
+          color: #6B21A8;
+        }
+        
+        /* Responsive */
+        @media (max-width: 600px) {
+          .field-group { grid-template-columns: 1fr; }
+          .field-row { grid-template-columns: 1fr; }
+          .header h1 { font-size: 22px; }
+          .content { padding: 20px 15px; }
+        }
       </style>
     </head>
     <body>
       <div class="container">
         <div class="header">
-          <h1>Driver Application Form Submission</h1>
-          <p>Submitted on: ${formatValue(submitted_at)}</p>
+          <h1>Driver Application Received</h1>
+          <p>Health Express Ambulette</p>
+          <div class="submission-badge">📋 Submitted on ${formatValue(submitted_at)}</div>
+        </div>
+        
+        <div class="content">
+
+        <!-- 0. UPLOADED DOCUMENTS -->
+        <div class="documents-section">
+          <h3>📄 Uploaded Documents</h3>
+          <ul>
+            ${fileUrls?.driverLicense ? `<li><a href="${fileUrls.driverLicense}" class="document-link" target="_blank">🪪 View Driver's License</a></li>` : ''}
+            ${fileUrls?.ssnCard ? `<li><a href="${fileUrls.ssnCard}" class="document-link" target="_blank">🆔 View SSN Card</a></li>` : ''}
+            ${fileUrls?.physical19A ? `<li><a href="${fileUrls.physical19A}" class="document-link" target="_blank">📋 View Physical 19-A</a></li>` : ''}
+          </ul>
         </div>
 
         <!-- 1. PERSONAL INFORMATION -->
         <div class="section">
-          <h3>1. Personal Information</h3>
+          <div class="section-header">
+            <h3><span class="section-number">1</span>Personal Information</h3>
+          </div>
+          <div class="section-content">
           <div class="field-group">
             <div class="field">
               <div class="label">Full Name</div>
@@ -140,11 +309,15 @@ const formatFormDataToHTML = (formData) => {
               <div class="value">${formatValue(endorsement)}</div>
             </div>
           </div>
+          </div>
         </div>
 
         <!-- 2. EMPLOYMENT HISTORY -->
         <div class="section">
-          <h3>2. Employment History (Last 3 Employers)</h3>
+          <div class="section-header">
+            <h3><span class="section-number">2</span>Employment History (Last 3 Employers)</h3>
+          </div>
+          <div class="section-content">
           ${
             employmentHistory && employmentHistory.length > 0
               ? employmentHistory
@@ -192,13 +365,17 @@ const formatFormDataToHTML = (formData) => {
           `
                   )
                   .join("")
-              : "<p>No employment history provided.</p>"
+              : "<p style='padding: 15px; color: #6b7280;'>No employment history provided.</p>"
           }
+          </div>
         </div>
 
         <!-- 3. DRIVING EXPERIENCE -->
         <div class="section">
-          <h3>3. Driving Experience</h3>
+          <div class="section-header">
+            <h3><span class="section-number">3</span>Driving Experience</h3>
+          </div>
+          <div class="section-content">
           <div class="field-group">
             <div class="field">
               <div class="label">Types of Vehicles Driven</div>
@@ -233,7 +410,10 @@ const formatFormDataToHTML = (formData) => {
 
         <!-- 4. EDUCATION & TRAINING -->
         <div class="section">
-          <h3>4. Education & Training</h3>
+          <div class="section-header">
+            <h3><span class="section-number">4</span>Education & Training</h3>
+          </div>
+          <div class="section-content">
           <div class="field-group">
             <div class="field">
               <div class="label">High School Diploma/GED</div>
@@ -256,7 +436,10 @@ const formatFormDataToHTML = (formData) => {
 
         <!-- 5. REFERENCES -->
         <div class="section">
-          <h3>5. Professional References (3 References)</h3>
+          <div class="section-header">
+            <h3><span class="section-number">5</span>Professional References (3 References)</h3>
+          </div>
+          <div class="section-content">
           ${
             references && references.length > 0
               ? references
@@ -282,13 +465,17 @@ const formatFormDataToHTML = (formData) => {
           `
                   )
                   .join("")
-              : "<p>No references provided.</p>"
+              : "<p style='padding: 15px; color: #6b7280;'>No references provided.</p>"
           }
+          </div>
         </div>
 
         <!-- 6. LEGAL & COMPLIANCE -->
         <div class="section">
-          <h3>6. Legal & Compliance</h3>
+          <div class="section-header">
+            <h3><span class="section-number">6</span>Legal & Compliance</h3>
+          </div>
+          <div class="section-content">
           <div class="field-group">
             <div class="field">
               <div class="label">Consent for Background Check</div>
@@ -323,7 +510,10 @@ const formatFormDataToHTML = (formData) => {
 
         <!-- 7. 19-A COMPLIANCE -->
         <div class="section">
-          <h3>7. 19-A Compliance Requirements</h3>
+          <div class="section-header">
+            <h3><span class="section-number">7</span>19-A Compliance Requirements</h3>
+          </div>
+          <div class="section-content">
           <div class="field-group">
             <div class="field">
               <div class="label">Physical Exam (19-A) - Date</div>
@@ -350,7 +540,10 @@ const formatFormDataToHTML = (formData) => {
 
         <!-- 8. ADDITIONAL INFORMATION -->
         <div class="section">
-          <h3>8. Additional Information</h3>
+          <div class="section-header">
+            <h3><span class="section-number">8</span>Additional Information</h3>
+          </div>
+          <div class="section-content">
           <div class="field-group">
             <div class="field">
               <div class="label">Availability</div>
@@ -369,7 +562,10 @@ const formatFormDataToHTML = (formData) => {
 
         <!-- 9. EMERGENCY CONTACT -->
         <div class="section">
-          <h3>9. Emergency Contact</h3>
+          <div class="section-header">
+            <h3><span class="section-number">9</span>Emergency Contact</h3>
+          </div>
+          <div class="section-content">
           <div class="field-group">
             <div class="field">
               <div class="label">Name</div>
@@ -387,8 +583,10 @@ const formatFormDataToHTML = (formData) => {
         </div>
 
         <div class="footer">
-          <p>This is an automated email. Please do not reply directly to this message.</p>
-          <p>© Health Express Ambulette - Driver Application System</p>
+          <p>✓ Your application has been received and is under review</p>
+          <p>© 2026 Health Express Ambulette - Driver Application System</p>
+          <p style="margin-top: 10px; font-size: 11px; opacity: 0.8;">This is an automated message. Please do not reply to this email.</p>
+        </div>
         </div>
       </div>
     </body>
@@ -399,115 +597,78 @@ const formatFormDataToHTML = (formData) => {
 // Controller to handle driver application submission
 export const submitDriverApplication = async (req, res) => {
   try {
-    // Validate that all 3 required files are present
+    // 1. Immediate Validation
     if (!req.files || !req.files.driverLicense || !req.files.ssnCard || !req.files.physical19A) {
       return res.status(400).json({
         success: false,
-        message:
-          "All three files are required: driverLicense, ssnCard, and physical19A",
+        message: "All three files are required: driverLicense, ssnCard, and physical19A",
       });
     }
 
-    // Parse form data
     const formData = req.body;
-
     if (!formData || Object.keys(formData).length === 0) {
-      return res.status(400).json({
-        success: false,
-        message: "Form data is required",
-      });
+      return res.status(400).json({ success: false, message: "Form data is required" });
     }
 
-    // Add submission timestamp
+    // 2. Real-time File Upload to Cloudinary
+    console.log("📂 Starting real-time file uploads to Cloudinary...");
+    const [licenseUrl, ssnUrl, physicalUrl] = await Promise.all([
+      uploadToCloudinary(req.files.driverLicense[0].buffer, "driver-licenses"),
+      uploadToCloudinary(req.files.ssnCard[0].buffer, "ssn-cards"),
+      uploadToCloudinary(req.files.physical19A[0].buffer, "physicals-19a"),
+    ]);
+    console.log("✅ Files uploaded successfully.");
+
+    // 3. Add submission timestamp and file URLs
     formData.submitted_at = new Date().toLocaleString();
+    const fileUrls = { driverLicense: licenseUrl, ssnCard: ssnUrl, physical19A: physicalUrl };
+    formData.fileUrls = fileUrls;
 
-    // Initialize Resend with API key
-    const resend = new Resend(process.env.RESEND_API_KEY);
+    // 4. Send IMMEDIATE success response with file URLs
+    res.status(200).json({
+      success: true,
+      message: "Application received and files uploaded successfully!",
+      fileUrls: fileUrls, // Return the URLs in the response
+    });
 
-    // Validate environment variables
-    if (!process.env.RESEND_API_KEY) {
-      console.error("❌ RESEND_API_KEY is not set in environment variables");
-      return res.status(500).json({
-        success: false,
-        message: "Email service not configured. RESEND_API_KEY is missing.",
-      });
-    }
+    // 5. Background Email Processing (Not awaited)
+    const sendEmailInBackground = async () => {
+      try {
+        const resend = new Resend(process.env.RESEND_API_KEY);
+        if (!process.env.RESEND_API_KEY || !process.env.COMPANY_EMAIL) {
+          console.error("❌ [Background] Missing Resend configuration.");
+          return;
+        }
 
-    if (!process.env.COMPANY_EMAIL) {
-      console.error("❌ COMPANY_EMAIL is not set in environment variables");
-      return res.status(500).json({
-        success: false,
-        message: "Email service not configured. COMPANY_EMAIL is missing.",
-      });
-    }
+        const fromEmail = process.env.RESEND_FROM_EMAIL || `noreply@${process.env.RESEND_DOMAIN}`;
+        console.log("📧 [Background] Sending email via Resend...");
+        
+        const emailResponse = await resend.emails.send({
+          from: fromEmail,
+          to: process.env.COMPANY_EMAIL,
+          subject: `New Driver Application - ${formData.fullName}`,
+          html: formatFormDataToHTML(formData),
+        });
 
-    // Create email attachments from file buffers
-    const attachments = [
-      {
-        filename: req.files.driverLicense[0].originalname,
-        content: Buffer.from(req.files.driverLicense[0].buffer).toString("base64"),
-      },
-      {
-        filename: req.files.ssnCard[0].originalname,
-        content: Buffer.from(req.files.ssnCard[0].buffer).toString("base64"),
-      },
-      {
-        filename: req.files.physical19A[0].originalname,
-        content: Buffer.from(req.files.physical19A[0].buffer).toString("base64"),
-      },
-    ];
-
-    const fromEmail = process.env.RESEND_FROM_EMAIL || `noreply@${process.env.RESEND_DOMAIN}`;
-
-    console.log("📧 Sending email with:");
-    console.log("From:", fromEmail);
-    console.log("To:", process.env.COMPANY_EMAIL);
-    console.log("Subject:", `New Driver Application - ${formData.fullName}`);
-    console.log("Attachments:", attachments.length);
-
-    // Prepare email options
-    const emailData = {
-      from: fromEmail,
-      to: process.env.COMPANY_EMAIL,
-      subject: `New Driver Application - ${formData.fullName}`,
-      html: formatFormDataToHTML(formData),
-      attachments: attachments,
+        if (emailResponse.error) {
+          console.error("❌ [Background] Email sending failed:", emailResponse.error);
+        } else {
+          console.log("✅ [Background] Email sent successfully. ID:", emailResponse.data?.id);
+        }
+      } catch (bgError) {
+        console.error("❌ [Background] Error during email processing:", bgError);
+      }
     };
 
-    // Send email using Resend
-    console.log("🚀 Sending email via Resend...");
-    const response = await resend.emails.send(emailData);
+    sendEmailInBackground();
 
-    console.log("📨 Resend Response:", response);
-
-    // Check if email was sent successfully
-    if (response.error) {
-      console.error("❌ Email sending failed:", response.error);
-      return res.status(500).json({
-        success: false,
-        message: "Failed to send email: " + response.error.message,
-        error: response.error,
-      });
-    }
-
-    console.log("✅ Email sent successfully. ID:", response.data?.id);
-
-    // Return success response
-    return res.status(200).json({
-      success: true,
-      message:
-        "Driver application submitted successfully. Files have been received.",
-      emailId: response.data?.id,
-    });
   } catch (error) {
     console.error("❌ Error in submitDriverApplication:", error);
-    console.error("Error message:", error.message);
-    console.error("Error stack:", error.stack);
-
-    return res.status(500).json({
-      success: false,
-      message: error.message || "Failed to submit driver application",
-      details: process.env.NODE_ENV === "development" ? error.message : undefined,
-    });
+    if (!res.headersSent) {
+      res.status(500).json({
+        success: false,
+        message: error.message || "Failed to submit driver application",
+      });
+    }
   }
 };
