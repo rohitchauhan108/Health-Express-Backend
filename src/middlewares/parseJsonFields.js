@@ -4,15 +4,21 @@ export const parseJsonFields = (req, res, next) => {
     
     jsonFields.forEach(field => {
       if (req.body[field] && typeof req.body[field] === 'string') {
-        req.body[field] = JSON.parse(req.body[field]);
+        try {
+          req.body[field] = JSON.parse(req.body[field]);
+        } catch (parseErr) {
+          console.error(`❌ Failed to parse ${field}:`, parseErr);
+          throw new Error(`Invalid JSON format in ${field} field`);
+        }
       }
     });
     
     next();
   } catch (error) {
+    console.error("❌ JSON parsing middleware error:", error);
     return res.status(400).json({
       success: false,
-      message: "Invalid JSON format"
+      message: error.message || "Invalid JSON format",
     });
   }
 };

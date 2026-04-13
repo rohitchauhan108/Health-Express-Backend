@@ -599,6 +599,7 @@ export const submitDriverApplication = async (req, res) => {
   try {
     // 1. Immediate Validation
     if (!req.files || !req.files.driverLicense || !req.files.ssnCard || !req.files.physical19A) {
+      console.warn("⚠️ Missing required files in request");
       return res.status(400).json({
         success: false,
         message: "All three files are required: driverLicense, ssnCard, and physical19A",
@@ -607,41 +608,61 @@ export const submitDriverApplication = async (req, res) => {
 
     const formData = req.body;
     if (!formData || Object.keys(formData).length === 0) {
-      return res.status(400).json({ success: false, message: "Form data is required" });
+      console.warn("⚠️ No form data provided");
+      return res.status(400).json({ 
+        success: false, 
+        message: "Form data is required" 
+      });
     }
 
     // 2. Real-time File Upload to Cloudinary
     console.log("📂 Starting real-time file uploads to Cloudinary...");
-    const [licenseUrl, ssnUrl, physicalUrl] = await Promise.all([
-      uploadToCloudinary(req.files.driverLicense[0].buffer, "driver-licenses"),
-      uploadToCloudinary(req.files.ssnCard[0].buffer, "ssn-cards"),
-      uploadToCloudinary(req.files.physical19A[0].buffer, "physicals-19a"),
-    ]);
-    console.log("✅ Files uploaded successfully.");
+    let licenseUrl, ssnUrl, physicalUrl;
+    
+    try {
+      [licenseUrl, ssnUrl, physicalUrl] = await Promise.all([
+        uploadToCloudinary(req.files.driverLicense[0].buffer, "driver-licenses"),
+        uploadToCloudinary(req.files.ssnCard[0].buffer, "ssn-cards"),
+        uploadToCloudinary(req.files.physical19A[0].buffer, "physicals-19a"),
+      ]);
+      console.log("✅ Files uploaded successfully to Cloudinary.");
+    } catch (uploadError) {
+      console.error("❌ Cloudinary upload failed:", uploadError);
+      return res.status(500).json({
+        success: false,
+        message: "File upload to cloud storage failed. Please try again.",
+        error: uploadError.message,
+      });
+    }
 
     // 3. Add submission timestamp and file URLs
     formData.submitted_at = new Date().toLocaleString();
-    const fileUrls = { driverLicense: licenseUrl, ssnCard: ssnUrl, physical19A: physicalUrl };
+    const fileUrls = { 
+      driverLicense: licenseUrl, 
+      ssnCard: ssnUrl, 
+      physical19A: physicalUrl 
+    };
     formData.fileUrls = fileUrls;
 
     // 4. Send IMMEDIATE success response with file URLs
+    console.log("✅ Sending success response to client...");
     res.status(200).json({
       success: true,
       message: "Application received and files uploaded successfully!",
-      fileUrls: fileUrls, // Return the URLs in the response
+      fileUrls: fileUrls,
     });
 
-    // 5. Background Email Processing (Not awaited)
-    const sendEmailInBackground = async () => {
+    // 5. Background Email Processing (Not awaited - does not block response)
+    setImmediate(async () => {
       try {
         const resend = new Resend(process.env.RESEND_API_KEY);
         if (!process.env.RESEND_API_KEY || !process.env.COMPANY_EMAIL) {
-          console.error("❌ [Background] Missing Resend configuration.");
+          console.error("❌ [Background] Missing Resend configuration. Check .env file for RESEND_API_KEY and COMPANY_EMAIL");
           return;
         }
 
         const fromEmail = process.env.RESEND_FROM_EMAIL || `noreply@${process.env.RESEND_DOMAIN}`;
-        console.log("📧 [Background] Sending email via Resend...");
+        console.log(`📧 [Background] Sending email from ${fromEmail} to ${process.env.COMPANY_EMAIL}...`);
         
         const emailResponse = await resend.emails.send({
           from: fromEmail,
@@ -656,14 +677,13 @@ export const submitDriverApplication = async (req, res) => {
           console.log("✅ [Background] Email sent successfully. ID:", emailResponse.data?.id);
         }
       } catch (bgError) {
-        console.error("❌ [Background] Error during email processing:", bgError);
+        console.error("❌ [Background] Exception during email processing:", bgError);
       }
-    };
-
-    sendEmailInBackground();
+    });
 
   } catch (error) {
-    console.error("❌ Error in submitDriverApplication:", error);
+    console.error("❌ Unexpected error in submitDriverApplication:", error);
+    // Only send error response if headers haven't been sent
     if (!res.headersSent) {
       res.status(500).json({
         success: false,

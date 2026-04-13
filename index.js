@@ -10,10 +10,15 @@ dotenv.config();
 const app = express();
 
 // Middleware
-app.use(cors({
-  origin: process.env.FRONTEND_URL || "http://localhost:5173",
+const corsOptions = {
+  origin: "https://healthexpressambulette.com",
   credentials: true,
-}));
+  methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+  allowedHeaders: ["Content-Type", "Authorization"],
+  optionsSuccessStatus: 200,
+};
+
+app.use(cors(corsOptions));
 
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
@@ -33,6 +38,39 @@ app.get("/api/test", (req, res) => {
 
 // Driver Application Routes
 app.use("/api", driverRoutes);
+
+// ✅ Global Error Handler for Multer and other errors
+app.use((err, req, res, next) => {
+  console.error("❌ Global Error Handler:", err);
+
+  // Handle Multer errors
+  if (err.code === "LIMIT_FILE_SIZE") {
+    return res.status(413).json({
+      success: false,
+      message: "File size exceeds 5MB limit",
+    });
+  }
+
+  if (err instanceof Error && err.message.includes("Only PDF")) {
+    return res.status(400).json({
+      success: false,
+      message: err.message,
+    });
+  }
+
+  if (err.code === "LIMIT_PART_COUNT") {
+    return res.status(400).json({
+      success: false,
+      message: "Too many file parts",
+    });
+  }
+
+  // Generic error response
+  res.status(err.status || 500).json({
+    success: false,
+    message: err.message || "An error occurred while processing your request",
+  });
+});
 
 // Start Server
 const PORT = process.env.PORT || 5000;
