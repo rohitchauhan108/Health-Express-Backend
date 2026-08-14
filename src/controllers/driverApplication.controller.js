@@ -636,7 +636,16 @@ export const submitDriverApplication = async (req, res) => {
     }
 
     // 3. Add submission timestamp and file URLs
-    formData.submitted_at = new Date().toLocaleString();
+   formData.submitted_at = new Date().toLocaleString("en-US", {
+  timeZone: "America/New_York",
+  month: "numeric",
+  day: "numeric",
+  year: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+  second: "2-digit",
+  hour12: true
+});
     const fileUrls = { 
       driverLicense: licenseUrl, 
       ssnCard: ssnUrl, 
